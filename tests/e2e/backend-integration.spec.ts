@@ -407,6 +407,8 @@ test.describe('Backend Integration API-Mode E2E (T11, AC-BI-01..AC-BI-10)', () =
 
     // Register user -> 8 one-time recovery codes -> continue to workspace
     await page.getByRole('button', { name: '¿No tienes cuenta? Regístrate' }).click();
+    await expect(page).toHaveURL(/\/register$/);
+    await expect(page.getByRole('heading', { name: 'Crear cuenta' })).toBeVisible();
     await page.getByLabel('Correo electrónico').fill('ana@example.com');
     await page.getByLabel('Nombre de usuario').fill('Ana123');
     await page.getByLabel('Nombre para mostrar').fill('Ana García');
@@ -421,6 +423,7 @@ test.describe('Backend Integration API-Mode E2E (T11, AC-BI-01..AC-BI-10)', () =
     // Logout cleanly without sessionExpired notice
     await page.getByRole('button', { name: 'Cerrar sesión' }).click();
     await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
     await expect(
       page.getByText('Tu sesión ha expirado. Inicia sesión nuevamente.'),
     ).not.toBeVisible();
@@ -428,20 +431,24 @@ test.describe('Backend Integration API-Mode E2E (T11, AC-BI-01..AC-BI-10)', () =
     // Recover password with 10-char and 8-char codes normalized to stripped uppercase
     await page.getByRole('button', { name: '¿Olvidaste tu contraseña?' }).click();
     await expect(page).toHaveURL(/\/recover$/);
+    await expect(page.getByRole('heading', { name: 'Recuperar contraseña' })).toBeVisible();
     await page.getByLabel('Correo electrónico').fill('ana@example.com');
     await page.getByLabel('Código de recuperación').fill('a1b2c-3d4e5');
     await page.getByLabel('Nueva contraseña').fill('Secret123');
     await page.getByRole('button', { name: 'Restablecer contraseña' }).click();
     await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
     expect(recoverBodiesSeen[0]).toMatchObject({ recoveryCode: 'A1B2C3D4E5' });
 
     await page.getByRole('button', { name: '¿Olvidaste tu contraseña?' }).click();
     await expect(page).toHaveURL(/\/recover$/);
+    await expect(page.getByRole('heading', { name: 'Recuperar contraseña' })).toBeVisible();
     await page.getByLabel('Correo electrónico').fill('ana@example.com');
     await page.getByLabel('Código de recuperación').fill('a1b2-c3d4');
     await page.getByLabel('Nueva contraseña').fill('Secret123');
     await page.getByRole('button', { name: 'Restablecer contraseña' }).click();
     await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
     expect(recoverBodiesSeen[1]).toMatchObject({ recoveryCode: 'A1B2C3D4' });
 
     // 429 cooldown on login -> then successful login
@@ -733,6 +740,7 @@ test.describe('Backend Integration API-Mode E2E (T11, AC-BI-01..AC-BI-10)', () =
     // Navigate to Profile -> remainingRecoveryCodes + 12H save
     await page.getByRole('button', { name: 'Mi perfil' }).click();
     await expect(page).toHaveURL(/\/profile$/);
+    await expect(page.getByRole('heading', { name: 'Perfil y preferencias' })).toBeVisible();
     await expect(page.getByText('Códigos de recuperación disponibles: 6 de 8')).toBeVisible();
     await page.getByLabel('Formato de hora').selectOption('12h');
     await page.getByRole('button', { name: 'Guardar cambios' }).click();

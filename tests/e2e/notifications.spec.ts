@@ -148,9 +148,12 @@ test.describe('Browser Notifications & In-App Notification Center E2E (005-notif
     expect(pageErrors).toEqual([]);
   });
 
-  test('AC-NT-03..AC-NT-10: today post-09:00 & timed scheduling, dedupe, cancellation, Notification Center read/delete/pruning, 12h format, and mobile 375px layout', async ({
-    page,
-  }) => {
+  test.describe('AC-NT-03..AC-NT-10 deterministic UTC clock', () => {
+    test.use({ timezoneId: 'UTC' });
+
+    test('AC-NT-03..AC-NT-10: today post-09:00 & timed scheduling, dedupe, cancellation, Notification Center read/delete/pruning, 12h format, and mobile 375px layout', async ({
+      page,
+    }) => {
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
     page.on('console', (msg) => {
@@ -158,8 +161,8 @@ test.describe('Browser Notifications & In-App Notification Center E2E (005-notif
     });
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    // Fix browser clock to 2026-11-18 10:00:00 local time (>= 09:00 local)
-    await page.clock.install({ time: new Date(2026, 10, 18, 10, 0, 0) });
+    // Fix browser clock to 2026-11-18 10:00:00 UTC (matching test.use({ timezoneId: 'UTC' }))
+    await page.clock.install({ time: new Date('2026-11-18T10:00:00.000Z') });
     await installMockBrowserNotificationApi(page, 'granted');
     await clearAppStorage(page);
 
@@ -172,10 +175,13 @@ test.describe('Browser Notifications & In-App Notification Center E2E (005-notif
 
     // Switch profile to 12h time format
     await page.getByRole('button', { name: 'Mi perfil' }).click();
+    await expect(page).toHaveURL(/\/profile$/);
+    await expect(page.getByRole('heading', { name: 'Perfil y preferencias' })).toBeVisible();
     await page.getByLabel('Formato de hora').selectOption('12h');
     await page.getByRole('button', { name: 'Guardar cambios' }).click();
     await expect(page.getByText('Perfil y preferencias actualizados.')).toBeVisible();
     await page.getByRole('button', { name: 'Volver a mis grupos' }).click();
+    await expect(page).toHaveURL(/\/$/);
 
     const personalCard = page.locator('.group-card', { hasText: 'Personal' });
     await expect(personalCard).toBeVisible();
@@ -309,5 +315,6 @@ test.describe('Browser Notifications & In-App Notification Center E2E (005-notif
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
+    });
   });
 });
