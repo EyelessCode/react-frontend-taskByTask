@@ -445,12 +445,12 @@ export const es = {
     recoverTitle: 'Recuperar contraseña',
     recoverSubtitle: 'Usa uno de tus códigos de recuperación de un solo uso',
     recoveryCodeLabel: 'Código de recuperación',
-    recoveryCodePlaceholder: 'Ej. A1B2-C3D4 o 8 caracteres',
+    recoveryCodePlaceholder: 'Ej. A1B2C3D4E5 (8 a 10 caracteres)',
     recoveryCodeRequired: 'Ingresa un código de recuperación.',
     recoveryCodeLengthError:
-      'El código de recuperación debe tener exactamente 8 caracteres alfanuméricos (ej. A1B2-C3D4).',
+      'El código de recuperación debe tener entre 8 y 10 caracteres alfanuméricos (ej. A1B2C3D4E5).',
     recoveryCodeFormatError:
-      'El código de recuperación solo puede contener letras, números y un guion opcional en el formato XXXX-XXXX.',
+      'El código de recuperación solo puede contener letras, números y un guion opcional.',
     newPasswordLabel: 'Nueva contraseña',
     recoverButton: 'Restablecer contraseña',
     invalidRecoveryRequest: 'El correo o el código de recuperación no es válido o ya fue utilizado.',

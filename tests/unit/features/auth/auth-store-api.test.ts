@@ -199,7 +199,7 @@ describe('useAuthStore in API mode (REQ-BI-06..14, REQ-BI-22)', () => {
     expect(useAuthStore.getState().isAuthenticated).toBe(true);
   });
 
-  it('recovers password normalizing code to XXXX-XXXX and surfaces 429 neutral cooldown', async () => {
+  it('recovers password normalizing 8..10 char codes to stripped uppercase without truncation and surfaces 429 neutral cooldown', async () => {
     vi.mocked(mockAuthApi.recoverPassword).mockRejectedValueOnce(
       new RateLimitError(es.errors.rateLimitedMinutes(2), 120),
     );
@@ -207,7 +207,7 @@ describe('useAuthStore in API mode (REQ-BI-06..14, REQ-BI-22)', () => {
     expect(
       await useAuthStore.getState().recoverPassword({
         email: 'ana@example.com',
-        recoveryCode: 'a1b2c3d4',
+        recoveryCode: 'a1b2c3d4e5',
         newPassword: 'NewPassword1',
       }),
     ).toBe(false);
@@ -217,17 +217,32 @@ describe('useAuthStore in API mode (REQ-BI-06..14, REQ-BI-22)', () => {
     expect(
       await useAuthStore.getState().recoverPassword({
         email: 'ana@example.com',
-        recoveryCode: 'a1b2c3d4',
+        recoveryCode: 'a1b2c-3d4e5',
         newPassword: 'NewPassword1',
       }),
     ).toBe(true);
 
     expect(mockAuthApi.recoverPassword).toHaveBeenLastCalledWith({
       email: 'ana@example.com',
-      recoveryCode: 'A1B2-C3D4',
+      recoveryCode: 'A1B2C3D4E5',
       newPassword: 'NewPassword1',
     });
     expect(useAuthStore.getState().loginNotice).toBe('Contraseña restablecida.');
+
+    vi.mocked(mockAuthApi.recoverPassword).mockResolvedValueOnce('Contraseña restablecida.');
+    expect(
+      await useAuthStore.getState().recoverPassword({
+        email: 'ana@example.com',
+        recoveryCode: 'a1b2-c3d4',
+        newPassword: 'NewPassword1',
+      }),
+    ).toBe(true);
+
+    expect(mockAuthApi.recoverPassword).toHaveBeenLastCalledWith({
+      email: 'ana@example.com',
+      recoveryCode: 'A1B2C3D4',
+      newPassword: 'NewPassword1',
+    });
   });
 
   it('updates profile, changes password, regenerates codes updating remainingRecoveryCodes, logs out with push endpoint, and deletes account with { password }', async () => {

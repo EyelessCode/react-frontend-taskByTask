@@ -46,7 +46,7 @@ To adopt the backend cleanly without breaking offline development, CI, or existi
    - Distinguishing cold-start unauthenticated `401` responses (silent redirect to `/login`), login `401` credential failures (generic error), and mid-session authenticated `401` responses (abort operation, clear user-scoped state, unsubscribe local Web Push best-effort, tear down notification runtime, redirect to `/login` with `sessionExpired`).
    - Controlled Spanish error recovery for `403`, `404`, `409`, `5xx`, and network/offline failures (`RNF-18`).
 4. **Complete MVP REST Integration (`27` paths / `37` operations):**
-   - **Auth (`RF-01`, `RF-02`, `RF-03`):** CSRF bootstrap, register, login (with browser timezone sync), logout (with optional Web Push `endpoint`), password recovery (accepting both `XXXX-XXXX` and `XXXXXXXX` formats with deterministic per-mode normalization).
+   - **Auth (`RF-01`, `RF-02`, `RF-03`):** CSRF bootstrap, register, login (with browser timezone sync), logout (with optional Web Push `endpoint`), password recovery (accepting 8 to 10 alphanumeric characters with an optional internal hyphen and deterministic stripped-uppercase normalization).
    - **Users (`RF-04`, `RF-05`, `UI-06`, `UI-07`):** Get profile, update profile (including `24H`/`12H` time format and remaining recovery codes visibility), change password, regenerate recovery codes (shown once only), delete account (confirming with `password`).
    - **Groups (`RF-06`, `RF-07`, `RF-24`):** Paginated group listing (`Personal` first), single group lookup, create, rename, and delete non-Personal groups (`409` protection on `Personal`).
    - **Tasks (`RF-12`..`RF-16`, `RF-24`, `RF-25`):** Per-group paginated task listing with server-delegated `status` and `search` filters, cross-group filtered task query support (`groupIds`, `status`, `search`), task detail lookup, create, partial patch, completion toggle, move, copy, and delete.
@@ -73,7 +73,7 @@ This specification operates strictly within the MVP boundary and refines earlier
 1. **Authentication, Lockout & Recovery Code Format (`004-auth`):**
    - In `api` mode, password hashing (`RNF-05`), 7-day session persistence (`HttpOnly` cookie), recovery-code generation/storage, and rate-limit throttling (`RNF-06`) are enforced authoritatively by the backend. Client-side `localStorage` session records, password hashes, and login lockout counters are not used in `api` mode.
    - Client-side missing-`"Personal"` self-healing (`004-auth` `REQ-AU-21`) applies **exclusively** in `localStorage` mode; in `api` mode, the backend guarantees provisioning and immutability of each user's `"Personal"` group (`POST /api/v1/groups` creates only non-Personal individual groups).
-   - Password recovery input validation (`004-auth` `REQ-AU-10`) is broadened across both modes to accept both hyphenated `XXXX-XXXX` and unhyphenated `XXXXXXXX` 8-character alphanumeric codes, normalized per mode (`REQ-BI-13`).
+   - Password recovery input validation (`004-auth` `REQ-AU-10`) is calibrated (PATCH `v1.0.1`) across both modes to accept 8 to 10 ASCII alphanumeric characters with at most one optional internal hyphen (e.g., `A1B2C3D4E5`, `A1B2C-3D4E5`, `A1B2-C3D4`, `A1B2C3D4`), normalized to stripped uppercase without truncation or hyphen injection while preserving 8-character generation in `localStorage` mode (`REQ-BI-13`).
 2. **Task Copy & Overdue Authoritative State (`001-tasks` `RF-14`, `RF-16`):**
    - In `api` mode, `POST /api/v1/tasks/{taskId}/copy` creates the copied task as pending (`completed: false`) and returns the authoritative `TaskResponse`; the frontend renders the exact task state returned by the server (`RNF-07`).
    - In `api` mode, visual overdue status for incomplete tasks uses the server-computed `TaskResponse.overdue` boolean (`RNF-07`, `RF-14`), whereas completed tasks always render strikethrough-only without overdue styling.
@@ -149,16 +149,16 @@ This specification operates strictly within the MVP boundary and refines earlier
   1. When a user submits valid login credentials on `/login` in `api` mode (`RF-02`), the system shall send `POST /api/v1/auth/login` with `{ email, password, timezone }` (supplying the current browser IANA timezone so the backend refreshes the user's timezone on login). On HTTP `200`, the system shall hydrate `UserResponse` and navigate to `/`.
   2. When an authenticated user activates `"Cerrar sesión"` in `api` mode (`RF-02`), the system shall retrieve any active browser Web Push subscription endpoint (best-effort) **prior** to calling logout, send `POST /api/v1/auth/logout` with `{ endpoint }` when an endpoint exists (or an empty/omitted body otherwise), perform best-effort local browser `PushSubscription.unsubscribe()`, clear all user-scoped in-memory state, emit session-end teardown, invalidate the cached CSRF token, and redirect cleanly to `/login` without displaying `auth.sessionExpired`. Even if `POST /api/v1/auth/logout` returns `401`, the client shall complete local cleanup cleanly without displaying `auth.sessionExpired`.
 
-- **REQ-BI-13 (Event-Driven - Password Recovery & Deterministic Dual Recovery-Code Normalization):**  
-  On `/recover` (`RF-03`), the system shall validate and normalize recovery codes deterministically across both persistence modes:
-  1. **Accepted Input Formats:** After trimming whitespace, the input shall accept either an unhyphenated 8-character ASCII alphanumeric code (`^[A-Za-z0-9]{8}$`, e.g., `A1B2C3D4`) or a hyphenated `XXXX-XXXX` code (`^[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$`, e.g., `A1B2-C3D4`), case-insensitive on input.
+- **REQ-BI-13 (Event-Driven - Password Recovery & Deterministic Recovery-Code Normalization — PATCH `v1.0.1`):**  
+  On `/recover` (`RF-03`), the system shall validate and normalize recovery codes deterministically across both persistence modes (keeping 8 recovery codes per user):
+  1. **Accepted Input Formats:** After trimming whitespace, the input shall accept 8 to 10 ASCII alphanumeric characters (`[A-Za-z0-9]`, `LIMITS.RECOVERY_CODE_MIN_LENGTH = 8`..`LIMITS.RECOVERY_CODE_MAX_LENGTH = 10`) with at most one optional internal hyphen (no leading or trailing hyphen; e.g., `A1B2C3D4E5`, `A1B2C-3D4E5`, `A1B2-C3D4`, `A1B2C3D4`), case-insensitive on input.
   2. **Validation Error Reconciliation (`004-auth` `REQ-AU-10`):**
      - Empty after trim -> `auth.recoveryCodeRequired`.
-     - Characters outside `[A-Za-z0-9-]` or malformed hyphen placement (multiple hyphens or hyphen not splitting two 4-character segments when a hyphen is present) -> `auth.recoveryCodeFormatError`.
-     - Alphanumeric character count (ignoring an optional single middle hyphen) not equal to `8` -> `auth.recoveryCodeLengthError`.
+     - Characters outside `[A-Za-z0-9-]`, more than one hyphen, or a leading/trailing hyphen -> `auth.recoveryCodeFormatError`.
+     - Stripped alphanumeric character count (ignoring the optional internal hyphen) outside `8..10` (`< 8` or `> 10`) -> `auth.recoveryCodeLengthError`.
   3. **Mode-Specific Canonical Normalization:**
-     - In **`localStorage` mode**, strip any optional hyphen and uppercase to canonical `XXXXXXXX` before matching stored 8-character `RecoveryCode` records.
-     - In **`api` mode**, normalize to uppercase hyphenated `XXXX-XXXX` (`${raw8.slice(0, 4)}-${raw8.slice(4, 8)}`) before sending `POST /api/v1/auth/recover-password` with `{ email, recoveryCode, newPassword }`, matching the backend's `XXXX-XXXX` format regardless of whether the user typed the hyphen.
+     - In **`localStorage` mode**, trim, strip any optional internal hyphen, and uppercase (`trim().replace(/-/g, '').toUpperCase()`) before matching stored 8-character `RecoveryCode` records (preserving 8-character generation via `LIMITS.RECOVERY_CODE_LENGTH = 8` and full backward compatibility).
+     - In **`api` mode**, trim, strip any optional internal hyphen, and uppercase (`trim().replace(/-/g, '').toUpperCase()`)—never truncating to 8 characters or injecting hyphens—before sending `POST /api/v1/auth/recover-password` with `{ email, recoveryCode, newPassword }`, aligning with the live backend OpenAPI contract (10 alphanumeric characters, e.g., `A1B2C3D4E5`).
   4. On HTTP `200`, the system shall display `MessageResponse.message` (or `auth.recoverSuccess`) as a login notice and direct the user to `/login`.
 
 - **REQ-BI-14 (Event-Driven - Profile Update, Password Change, Recovery Code Regeneration & Account Deletion):**  
@@ -281,9 +281,11 @@ Inbound / Outbound DTO-to-Domain Mapping Invariants:
    - TaskResponse.tags (TagResponse[]) -> populates Task.tagIds AND updates local group Tag cache
    - CreateTaskRequest / UpdateTaskPatchRequest send tag names (string[]), not tag IDs
    - ISO-8601 UTC instants (createdAt, completedAt, updatedAt) may include 0..9 fractional digits or timezone offsets
-5. Recovery Codes & Account Deletion:
-   - Recovery input accepts 'XXXX-XXXX' and 'XXXXXXXX' (trimmed, case-insensitive)
-   - Normalization: localStorage -> 'XXXXXXXX' uppercase; api -> 'XXXX-XXXX' uppercase
+5. Recovery Codes & Account Deletion (PATCH v1.0.1):
+   - Recovery input accepts 8..10 ASCII alphanumeric chars (LIMITS.RECOVERY_CODE_MIN_LENGTH = 8, LIMITS.RECOVERY_CODE_MAX_LENGTH = 10)
+     with at most one optional internal hyphen (trimmed, case-insensitive; e.g. 'A1B2C3D4E5', 'A1B2C-3D4E5', 'A1B2-C3D4', 'A1B2C3D4');
+     local generation remains 8 chars (LIMITS.RECOVERY_CODE_LENGTH = 8), count remains 8 codes per user (LIMITS.RECOVERY_CODES_COUNT = 8)
+   - Normalization (localStorage & api): trim, strip optional internal hyphen, uppercase (e.g. 'A1B2C3D4E5' / 'A1B2C3D4'); never truncate to 8 or force hyphenation
    - DeleteAccountRequest uses { password } (not currentPassword)
    - ChangePasswordRequest uses { currentPassword, newPassword }
    - RegenerateRecoveryCodesRequest uses { currentPassword }
@@ -304,7 +306,7 @@ Inbound / Outbound DTO-to-Domain Mapping Invariants:
 | **Auth** | `POST /api/v1/auth/register` | Create account, Personal group, 8 codes, `SESSION` cookie (`REQ-BI-11`) |
 | **Auth** | `POST /api/v1/auth/login` | Authenticate, sync IANA `timezone`, issue `SESSION` cookie (`REQ-BI-12`) |
 | **Auth** | `POST /api/v1/auth/logout` | Invalidate session & optionally delete device push `endpoint` (`REQ-BI-12`, `REQ-BI-22`) |
-| **Auth** | `POST /api/v1/auth/recover-password` | Consume single-use `XXXX-XXXX` code & reset password (`REQ-BI-13`) |
+| **Auth** | `POST /api/v1/auth/recover-password` | Consume single-use alphanumeric code (8–10 chars, e.g., `A1B2C3D4E5`) & reset password (`REQ-BI-13`) |
 | **Users** | `GET /api/v1/users/me` | Validate session cookie & hydrate current user profile (`REQ-BI-10`) |
 | **Users** | `PATCH /api/v1/users/me` | Update profile fields and `24H`/`12H` `timeFormat` (`REQ-BI-14`) |
 | **Users** | `POST /api/v1/users/me/password` | Change password requiring `currentPassword` (`REQ-BI-14`) |
@@ -372,9 +374,9 @@ Additive centralized Spanish copy (extending existing `common`, `errors`, `auth`
   - `invalidResponse`: `'La respuesta del servidor no tiene el formato esperado.'`
   - `forbidden`: `'No tienes permiso para realizar esta acción.'`
 - **Auth & Profile (`auth`):**
-  - `recoveryCodePlaceholder`: `'Ej. A1B2-C3D4 o 8 caracteres'`
-  - `recoveryCodeLengthError`: `'El código de recuperación debe tener exactamente 8 caracteres alfanuméricos (ej. A1B2-C3D4).'`
-  - `recoveryCodeFormatError`: `'El código de recuperación solo puede contener letras, números y un guion opcional en el formato XXXX-XXXX.'`
+  - `recoveryCodePlaceholder`: `'Ej. A1B2C3D4E5 (8 a 10 caracteres)'`
+  - `recoveryCodeLengthError`: `'El código de recuperación debe tener entre 8 y 10 caracteres alfanuméricos (ej. A1B2C3D4E5).'`
+  - `recoveryCodeFormatError`: `'El código de recuperación solo puede contener letras, números y un guion opcional.'`
   - `remainingRecoveryCodes`: `'Códigos de recuperación disponibles: {count} de 8'`
 - **Progressive Loading & Counts (`groups`, `tasks`, `notifications`):**
   - `groups.loadMoreGroups`: `'Cargar más grupos'`
@@ -396,7 +398,7 @@ Additive centralized Spanish copy (extending existing `common`, `errors`, `auth`
 2. **AC-BI-02 (Credentialed Transport & CSRF Protection):** Every API request includes `credentials: "include"`; every `POST`/`PATCH`/`DELETE` mutation (including `register`, `login`, `recover-password`, and `logout`) bootstraps `GET /api/v1/auth/csrf` and attaches `X-XSRF-TOKEN`; a first-attempt `403` on any mutation refreshes the CSRF token and retries **at most once**, surfacing a controlled `403` error if the retry also returns `403`.
 3. **AC-BI-03 (RFC 7807 Spanish Errors, Field Mapping & `429` Cooldowns):** `400` responses with `invalidParams` map errors to matching form fields with backend Spanish reasons while preserving input; `409` responses display Spanish uniqueness or Personal-group conflict errors; `429` responses display Spanish cooldown feedback computed from positive `retryAfterSeconds` (using login-attempt wording on `/login` and neutral rate-limit wording on `/register` and `/recover`, falling back to `detail` / `errors.tooManyRequests` when `retryAfterSeconds` is missing or `<= 0`) without using local `localStorage` lockout counters; `5xx` and network errors display controlled Spanish fallback alerts.
 4. **AC-BI-04 (`401` Context-Aware Session Lifecycle):** Unauthenticated startup receiving `401` from `GET /api/v1/users/me` redirects silently to `/login` without `sessionExpired`; failed `POST /api/v1/auth/login` returning `401` shows generic credential error; a mid-session `401` on any authenticated request performs best-effort local browser push unsubscription (without authenticated backend DELETE), clears user-scoped state, tears down notification state, invalidates CSRF state, and redirects to `/login` displaying `auth.sessionExpired`.
-5. **AC-BI-05 (Full Auth, Profile, Recovery & Account Deletion Flows in API Mode):** Users can register (receiving 8 one-time recovery codes displayed once only and syncing browser timezone), sign in (syncing timezone), recover passwords using either `XXXX-XXXX` or `XXXXXXXX` codes (normalized to `XXXX-XXXX` in `api` mode and `XXXXXXXX` in `localStorage` mode), edit profile (`displayName`, `username`, `email`, `24H`/`12H` `timeFormat` while `timeZone` stays read-only, showing `remainingRecoveryCodes`), change password, regenerate 8 one-time codes, log out cleanly, and permanently delete their account confirming with `{ password }`.
+5. **AC-BI-05 (Full Auth, Profile, Recovery & Account Deletion Flows in API Mode):** Users can register (receiving 8 one-time recovery codes displayed once only and syncing browser timezone), sign in (syncing timezone), recover passwords using 8 to 10 alphanumeric character codes with at most one optional internal hyphen (e.g., `A1B2C3D4E5`, `A1B2C-3D4E5`, `A1B2-C3D4`, `A1B2C3D4`, normalized by trimming, stripping the optional hyphen, and uppercasing without truncation or hyphen injection in both `api` and `localStorage` modes), edit profile (`displayName`, `username`, `email`, `24H`/`12H` `timeFormat` while `timeZone` stays read-only, showing `remainingRecoveryCodes`), change password, regenerate 8 one-time codes, log out cleanly, and permanently delete their account confirming with `{ password }`.
 6. **AC-BI-06 (Groups, Tasks & Tags CRUD + DTO Normalization):** Creating, renaming, and deleting non-Personal groups; creating, partially patching (including explicit `null` clears for description/date/time/tags), completing/unchecking, moving, copying (rendering authoritative `TaskResponse`), and deleting tasks; and searching, reusing (`200`/`201`), detaching (`DELETE /tasks/{id}/tags/{tagId}`), and group-deleting (`DELETE /groups/{id}/tags/{tagId}`) tags all persist through the real backend endpoints with runtime schema validation, `TaskResponse.overdue` authoritative rendering for incomplete tasks, and `RNF-20` domain mapping.
 7. **AC-BI-07 (Keyset Pagination, Server-Delegated Filtering & Count Badges — `RNF-04`):** In `api` mode, changing status (`PENDING`/`COMPLETED`/`ALL`), title `search`, or selected `groupIds` delegates filtering to backend query parameters strictly within the Groups Grid View; each visible group card paginates independently via `GET /api/v1/groups/{groupId}/tasks` with `"Cargar más tareas"`; groups paginate via `"Cargar más grupos"` across the grid, group filter selector, and Move/Copy modals (with deduplicated insertion of newly created groups); count badges reflect loaded counts with `+` when `hasNext === true` and omit inactive tab counts; notifications paginate via `"Cargar más notificaciones"`.
 8. **AC-BI-08 (Server Notification Center & Disabled Local Due-Alert Timers):** In `api` mode, client-side due-alert timers do not run and never synthesize local notifications; unread badge counts load from `/api/v1/notifications/unread-count`, paginated notifications load from `/api/v1/notifications` (accepting any non-empty `eventType`), and mark-as-read, mark-all-as-read, and delete persist via backend endpoints.
@@ -411,7 +413,7 @@ Additive centralized Spanish copy (extending existing `common`, `errors`, `auth`
 | :--- | :--- | :--- |
 | **RF-01** | REQ-BI-04, REQ-BI-06, REQ-BI-11 | API registration with timezone, Personal group provisioning, 8 one-time recovery codes, `409` duplicate feedback |
 | **RF-02** | REQ-BI-04, REQ-BI-08, REQ-BI-10, REQ-BI-12, REQ-BI-22 | Cookie session login with timezone sync, anti-enumeration `401`, logout with atomic Web Push `endpoint` cleanup + local unsubscribe |
-| **RF-03** | REQ-BI-04, REQ-BI-07, REQ-BI-13 | Password recovery accepting `XXXX-XXXX` and `XXXXXXXX` with deterministic per-mode normalization |
+| **RF-03** | REQ-BI-04, REQ-BI-07, REQ-BI-13 | Password recovery accepting 8–10 alphanumeric chars with optional internal hyphen and stripped-uppercase normalization |
 | **RF-04** | REQ-BI-14 | Profile `PATCH` (`24H`/`12H`, read-only `timeZone`), password change, recovery-code regeneration, remaining codes display |
 | **RF-05** | REQ-BI-14, REQ-BI-22 | Permanent account deletion (`DELETE /api/v1/users/me` with `{ password }`) + local push unsubscribe |
 | **RF-06 / RF-07** | REQ-BI-09, REQ-BI-15 | Paginated groups (`Personal` first), create/rename/delete non-Personal groups, `409` Personal protection |

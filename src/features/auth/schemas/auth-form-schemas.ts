@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { es } from '../../../shared/i18n';
 import { LIMITS, rawPasswordSchema } from '../../../shared/schemas';
 import {
-  normalizeRecoveryCodeForLocalStorage,
+  normalizeRecoveryCode,
   validateRecoveryCodeFormat,
 } from '../utils';
 
@@ -44,7 +44,7 @@ const recoveryCodeFieldSchema = z
       });
     }
   })
-  .transform((value) => normalizeRecoveryCodeForLocalStorage(value));
+  .transform((value) => normalizeRecoveryCode(value));
 
 export const loginFormSchema = z.object({
   email: emailFieldSchema,

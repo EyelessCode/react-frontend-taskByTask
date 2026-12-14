@@ -320,13 +320,13 @@ describe('Spanish Localization Dictionary (i18n/es.ts)', () => {
         'Usa uno de tus códigos de recuperación de un solo uso',
       );
       expect(es.auth.recoveryCodeLabel).toBe('Código de recuperación');
-      expect(es.auth.recoveryCodePlaceholder).toBe('Ej. A1B2-C3D4 o 8 caracteres');
+      expect(es.auth.recoveryCodePlaceholder).toBe('Ej. A1B2C3D4E5 (8 a 10 caracteres)');
       expect(es.auth.recoveryCodeRequired).toBe('Ingresa un código de recuperación.');
       expect(es.auth.recoveryCodeLengthError).toBe(
-        'El código de recuperación debe tener exactamente 8 caracteres alfanuméricos (ej. A1B2-C3D4).',
+        'El código de recuperación debe tener entre 8 y 10 caracteres alfanuméricos (ej. A1B2C3D4E5).',
       );
       expect(es.auth.recoveryCodeFormatError).toBe(
-        'El código de recuperación solo puede contener letras, números y un guion opcional en el formato XXXX-XXXX.',
+        'El código de recuperación solo puede contener letras, números y un guion opcional.',
       );
       expect(es.auth.remainingRecoveryCodes(5)).toBe(
         'Códigos de recuperación disponibles: 5 de 8',

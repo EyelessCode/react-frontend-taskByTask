@@ -33,6 +33,10 @@ export default defineConfig({
     {
       command: 'npm run dev',
       url: 'http://localhost:5173',
+      env: {
+        VITE_PERSISTENCE_MODE: 'localStorage',
+        VITE_API_BASE_URL: '',
+      },
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },
@@ -41,6 +45,7 @@ export default defineConfig({
       url: 'http://localhost:5174',
       env: {
         VITE_PERSISTENCE_MODE: 'api',
+        VITE_API_BASE_URL: '',
       },
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
