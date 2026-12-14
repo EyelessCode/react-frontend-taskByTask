@@ -1,5 +1,7 @@
 # Task by Task — Frontend (v1.0.0 MVP)
 
+[![CI](https://github.com/EyelessCode/react-frontend-taskByTask/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/EyelessCode/react-frontend-taskByTask/actions/workflows/ci.yml)
+
 > **Mobile-First, Spanish-only** task management web application organized by **groups** and **tags**, featuring browser & Web Push due-date notifications. Inspired by Google Tasks and built for people juggling study, coding, and personal to-dos.
 
 **Version:** `1.0.0` (MVP Complete) · **UI Language:** Spanish (`es`) · **Technical Docs:** English
