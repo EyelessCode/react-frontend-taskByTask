@@ -68,6 +68,8 @@ describe('Appendix B Canonical Limits and Schemas', () => {
       expect(LIMITS.REMINDERS_MAX_PER_TASK).toBe(5);
       expect(LIMITS.RECOVERY_CODES_COUNT).toBe(8);
       expect(LIMITS.RECOVERY_CODE_LENGTH).toBe(8);
+      expect(LIMITS.RECOVERY_CODE_MIN_LENGTH).toBe(8);
+      expect(LIMITS.RECOVERY_CODE_MAX_LENGTH).toBe(10);
       expect(LIMITS.SESSION_DURATION_DAYS).toBe(7);
       expect(LIMITS.INVITATION_EXPIRATION_HOURS).toBe(24);
       expect(LIMITS.NOTIFICATION_RETENTION_DAYS).toBe(30);

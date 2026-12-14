@@ -10,7 +10,7 @@ const RECOVERY_CODE_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const MAX_UNBIASED_BYTE = 252;
 
 export type RecoveryCodeValidationResult =
-  | { ok: true; stripped8: string }
+  | { ok: true; normalized: string }
   | { ok: false; error: string };
 
 export interface RandomValuesProvider {
@@ -55,7 +55,8 @@ export function generateRecoveryCodes(
 }
 
 /**
- * Validates user-entered recovery codes accepting both `XXXXXXXX` and `XXXX-XXXX` formats.
+ * Validates user-entered recovery codes accepting 8 to 10 ASCII alphanumeric characters
+ * with at most one optional internal hyphen (no leading or trailing hyphen).
  */
 export function validateRecoveryCodeFormat(raw: string): RecoveryCodeValidationResult {
   const trimmed = raw.trim();
@@ -68,38 +69,34 @@ export function validateRecoveryCodeFormat(raw: string): RecoveryCodeValidationR
   }
 
   const hyphenCount = (trimmed.match(/-/g) ?? []).length;
-  if (hyphenCount > 1) {
+  if (hyphenCount > 1 || trimmed.startsWith('-') || trimmed.endsWith('-')) {
     return { ok: false, error: es.auth.recoveryCodeFormatError };
   }
 
   const stripped = trimmed.replace(/-/g, '').toUpperCase();
-  if (hyphenCount === 1 && !/^[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$/.test(trimmed)) {
-    if (stripped.length !== LIMITS.RECOVERY_CODE_LENGTH) {
-      return { ok: false, error: es.auth.recoveryCodeLengthError };
-    }
-    return { ok: false, error: es.auth.recoveryCodeFormatError };
-  }
-
-  if (stripped.length !== LIMITS.RECOVERY_CODE_LENGTH) {
+  if (
+    stripped.length < LIMITS.RECOVERY_CODE_MIN_LENGTH ||
+    stripped.length > LIMITS.RECOVERY_CODE_MAX_LENGTH
+  ) {
     return { ok: false, error: es.auth.recoveryCodeLengthError };
   }
 
-  return { ok: true, stripped8: stripped };
+  return { ok: true, normalized: stripped };
 }
 
 /**
- * Normalizes a recovery code to canonical unhyphenated uppercase `XXXXXXXX` for localStorage mode.
+ * Normalizes a recovery code to stripped uppercase alphanumeric form for localStorage mode.
  */
 export function normalizeRecoveryCodeForLocalStorage(code: string): string {
   return code.trim().replace(/-/g, '').toUpperCase();
 }
 
 /**
- * Normalizes a recovery code to canonical hyphenated uppercase `XXXX-XXXX` for REST API mode.
+ * Normalizes a recovery code to stripped uppercase alphanumeric form for REST API mode
+ * without truncating to 8 characters or injecting hyphens (PATCH v1.0.1).
  */
 export function normalizeRecoveryCodeForApi(code: string): string {
-  const stripped = normalizeRecoveryCodeForLocalStorage(code);
-  return `${stripped.slice(0, 4)}-${stripped.slice(4, 8)}`;
+  return code.trim().replace(/-/g, '').toUpperCase();
 }
 
 /**

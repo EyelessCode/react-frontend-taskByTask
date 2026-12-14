@@ -30,6 +30,7 @@ test.describe('Backend Integration API-Mode E2E (T11, AC-BI-01..AC-BI-10)', () =
     let taskMoved = false;
     let unreadCount = 1;
     const csrfTokensSeen: string[] = [];
+    const recoverBodiesSeen: unknown[] = [];
 
     const userDto = {
       id: 1,
@@ -132,16 +133,28 @@ test.describe('Backend Integration API-Mode E2E (T11, AC-BI-01..AC-BI-10)', () =
           body: JSON.stringify({
             user: userDto,
             recoveryCodes: [
-              'A1B2-C3D4',
-              'E5F6-G7H8',
-              'J9K1-L2M3',
-              'N4P5-Q6R7',
-              'S8T9-U1V2',
-              'W3X4-Y5Z6',
-              'A7B8-C9D1',
-              'E2F3-G4H5',
+              'A1B2C3D4E5',
+              'E5F6G7H8J9',
+              'J9K1L2M3N4',
+              'N4P5Q6R7S8',
+              'S8T9U1V2W3',
+              'W3X4Y5Z6A7',
+              'A7B8C9D1E2',
+              'E2F3G4H5J6',
             ],
             recoveryCodesNotice: 'Guarda estos 8 códigos en un lugar seguro.',
+          }),
+        });
+        return;
+      }
+
+      if (path === '/api/v1/auth/recover-password' && method === 'POST') {
+        recoverBodiesSeen.push(request.postDataJSON());
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            message: 'Tu contraseña ha sido restablecida. Ya puedes iniciar sesión.',
           }),
         });
         return;
@@ -401,7 +414,7 @@ test.describe('Backend Integration API-Mode E2E (T11, AC-BI-01..AC-BI-10)', () =
     await page.getByRole('button', { name: 'Registrarse' }).click();
 
     await expect(page.getByText('Guarda estos 8 códigos en un lugar seguro.')).toBeVisible();
-    await expect(page.getByText('A1B2-C3D4')).toBeVisible();
+    await expect(page.getByText('A1B2C3D4E5')).toBeVisible();
     await page.getByRole('button', { name: 'He guardado mis códigos, continuar' }).click();
     await expect(page).toHaveURL(/\/$/);
 
@@ -411,6 +424,25 @@ test.describe('Backend Integration API-Mode E2E (T11, AC-BI-01..AC-BI-10)', () =
     await expect(
       page.getByText('Tu sesión ha expirado. Inicia sesión nuevamente.'),
     ).not.toBeVisible();
+
+    // Recover password with 10-char and 8-char codes normalized to stripped uppercase
+    await page.getByRole('button', { name: '¿Olvidaste tu contraseña?' }).click();
+    await expect(page).toHaveURL(/\/recover$/);
+    await page.getByLabel('Correo electrónico').fill('ana@example.com');
+    await page.getByLabel('Código de recuperación').fill('a1b2c-3d4e5');
+    await page.getByLabel('Nueva contraseña').fill('Secret123');
+    await page.getByRole('button', { name: 'Restablecer contraseña' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    expect(recoverBodiesSeen[0]).toMatchObject({ recoveryCode: 'A1B2C3D4E5' });
+
+    await page.getByRole('button', { name: '¿Olvidaste tu contraseña?' }).click();
+    await expect(page).toHaveURL(/\/recover$/);
+    await page.getByLabel('Correo electrónico').fill('ana@example.com');
+    await page.getByLabel('Código de recuperación').fill('a1b2-c3d4');
+    await page.getByLabel('Nueva contraseña').fill('Secret123');
+    await page.getByRole('button', { name: 'Restablecer contraseña' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    expect(recoverBodiesSeen[1]).toMatchObject({ recoveryCode: 'A1B2C3D4' });
 
     // 429 cooldown on login -> then successful login
     await page.getByLabel('Correo electrónico').fill('ana@example.com');

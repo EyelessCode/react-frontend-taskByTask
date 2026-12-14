@@ -7,23 +7,35 @@ import {
 } from '@/features/auth/utils/recovery-codes';
 import { es } from '@/shared/i18n';
 
-describe('Recovery-Code Dual Validation & Normalization (REQ-BI-13)', () => {
-  it('accepts both unhyphenated XXXXXXXX and hyphenated XXXX-XXXX codes case-insensitively with surrounding whitespace', () => {
+describe('Recovery-Code 8..10 Validation & Normalization (REQ-BI-13, PATCH v1.0.1)', () => {
+  it('accepts 8 to 10 alphanumeric characters with at most one optional internal hyphen case-insensitively', () => {
     expect(validateRecoveryCodeFormat('  a1b2c3d4  ')).toEqual({
       ok: true,
-      stripped8: 'A1B2C3D4',
+      normalized: 'A1B2C3D4',
     });
     expect(validateRecoveryCodeFormat('  a1b2-c3d4  ')).toEqual({
       ok: true,
-      stripped8: 'A1B2C3D4',
+      normalized: 'A1B2C3D4',
     });
-    expect(validateRecoveryCodeFormat('Z9Y8-X7W6')).toEqual({
+    expect(validateRecoveryCodeFormat('ab-cdefgh')).toEqual({
       ok: true,
-      stripped8: 'Z9Y8X7W6',
+      normalized: 'ABCDEFGH',
+    });
+    expect(validateRecoveryCodeFormat('a1b2c3d4e')).toEqual({
+      ok: true,
+      normalized: 'A1B2C3D4E',
+    });
+    expect(validateRecoveryCodeFormat('  a1b2c3d4e5  ')).toEqual({
+      ok: true,
+      normalized: 'A1B2C3D4E5',
+    });
+    expect(validateRecoveryCodeFormat('  a1b2c-3d4e5  ')).toEqual({
+      ok: true,
+      normalized: 'A1B2C3D4E5',
     });
   });
 
-  it('returns reconciled Spanish validation errors for empty, bad chars, misplaced hyphens, and wrong lengths', () => {
+  it('returns reconciled Spanish validation errors for empty, bad chars, leading/trailing/multiple hyphens, and <8 or >10 lengths', () => {
     expect(validateRecoveryCodeFormat('')).toEqual({
       ok: false,
       error: es.auth.recoveryCodeRequired,
@@ -37,11 +49,15 @@ describe('Recovery-Code Dual Validation & Normalization (REQ-BI-13)', () => {
       ok: false,
       error: es.auth.recoveryCodeFormatError,
     });
-    expect(validateRecoveryCodeFormat('A1-B2-C3')).toEqual({
+    expect(validateRecoveryCodeFormat('A1-B2-C3D4')).toEqual({
       ok: false,
       error: es.auth.recoveryCodeFormatError,
     });
-    expect(validateRecoveryCodeFormat('AB-CDEFGH')).toEqual({
+    expect(validateRecoveryCodeFormat('-A1B2C3D4')).toEqual({
+      ok: false,
+      error: es.auth.recoveryCodeFormatError,
+    });
+    expect(validateRecoveryCodeFormat('A1B2C3D4-')).toEqual({
       ok: false,
       error: es.auth.recoveryCodeFormatError,
     });
@@ -54,18 +70,24 @@ describe('Recovery-Code Dual Validation & Normalization (REQ-BI-13)', () => {
       ok: false,
       error: es.auth.recoveryCodeLengthError,
     });
-    expect(validateRecoveryCodeFormat('A1B2C3D4E5')).toEqual({
+    expect(validateRecoveryCodeFormat('A1B2C3D4E5F')).toEqual({
+      ok: false,
+      error: es.auth.recoveryCodeLengthError,
+    });
+    expect(validateRecoveryCodeFormat('A1B2C-3D4E5F')).toEqual({
       ok: false,
       error: es.auth.recoveryCodeLengthError,
     });
   });
 
-  it('normalizes to XXXXXXXX for localStorage mode and XXXX-XXXX for api mode', () => {
+  it('normalizes to stripped uppercase without truncating or injecting hyphens across both modes', () => {
     expect(normalizeRecoveryCodeForLocalStorage(' a1b2-c3d4 ')).toBe('A1B2C3D4');
     expect(normalizeRecoveryCodeForLocalStorage('a1b2c3d4')).toBe('A1B2C3D4');
     expect(normalizeRecoveryCode(' a1b2-c3d4 ')).toBe('A1B2C3D4');
 
-    expect(normalizeRecoveryCodeForApi(' a1b2c3d4 ')).toBe('A1B2-C3D4');
-    expect(normalizeRecoveryCodeForApi('a1b2-c3d4')).toBe('A1B2-C3D4');
+    expect(normalizeRecoveryCodeForApi(' a1b2c3d4e5 ')).toBe('A1B2C3D4E5');
+    expect(normalizeRecoveryCodeForApi(' a1b2c-3d4e5 ')).toBe('A1B2C3D4E5');
+    expect(normalizeRecoveryCodeForApi(' a1b2c3d4 ')).toBe('A1B2C3D4');
+    expect(normalizeRecoveryCodeForApi('a1b2-c3d4')).toBe('A1B2C3D4');
   });
 });

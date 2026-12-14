@@ -415,19 +415,55 @@ describe('Backend Integration API-Mode Flows (T10)', () => {
     expect(profilePatchBodies[0]).toMatchObject({ timeFormat: '12H' });
     profileRender.unmount();
 
-    // 3. Recover password with unhyphenated code normalized to XXXX-XXXX
+    // 3. Recover password with 10-char code normalized to stripped uppercase
     isLoggedIn = false;
     resetAuthStore();
-    const recoverRender = renderAt('/recover');
+    const recoverRender10 = renderAt('/recover');
     expect(await screen.findByRole('heading', { name: es.auth.recoverTitle })).toBeInTheDocument();
     await user.type(screen.getByLabelText(es.auth.emailLabel), 'ana@example.com');
-    await user.type(screen.getByLabelText(es.auth.recoveryCodeLabel), 'a1b2c3d4');
+    await user.type(screen.getByLabelText(es.auth.recoveryCodeLabel), 'a1b2c-3d4e5');
     await user.type(screen.getByLabelText(es.auth.newPasswordLabel), 'NewSecret123');
     await user.click(screen.getByRole('button', { name: es.auth.recoverButton }));
 
     expect(await screen.findByRole('heading', { name: es.auth.loginTitle })).toBeInTheDocument();
-    expect(recoverBodies[0]).toMatchObject({ recoveryCode: 'A1B2-C3D4' });
-    recoverRender.unmount();
+    expect(recoverBodies[0]).toMatchObject({ recoveryCode: 'A1B2C3D4E5' });
+    recoverRender10.unmount();
+  });
+
+  it('recovers password with 8-char legacy code normalized to stripped uppercase', async () => {
+    const user = userEvent.setup();
+    const recoverBodies: unknown[] = [];
+
+    const fetchSpy = vi.fn<typeof fetch>(async (input, init) => {
+      const rawUrl = typeof input === 'string' ? input : input.toString();
+      const path = new URL(rawUrl, 'http://localhost').pathname;
+      const method = (init?.method ?? 'GET').toUpperCase();
+
+      if (path === '/api/v1/auth/csrf' && method === 'GET') {
+        return jsonResponse({ token: 'csrf-tok-rec8', headerName: 'X-XSRF-TOKEN' });
+      }
+      if (path === '/api/v1/users/me' && method === 'GET') {
+        return problemResponse(401, 'No autenticado');
+      }
+      if (path === '/api/v1/auth/recover-password' && method === 'POST') {
+        recoverBodies.push(JSON.parse(String(init?.body ?? '{}')));
+        return jsonResponse({ message: 'Contraseña restablecida.' });
+      }
+      return problemResponse(404, 'No encontrado');
+    });
+
+    configureApiServicesForTests(createApiServices({ fetchFn: fetchSpy }));
+
+    const recoverRender8 = renderAt('/recover');
+    expect(await screen.findByRole('heading', { name: es.auth.recoverTitle })).toBeInTheDocument();
+    await user.type(screen.getByLabelText(es.auth.emailLabel), 'ana@example.com');
+    await user.type(screen.getByLabelText(es.auth.recoveryCodeLabel), 'a1b2-c3d4');
+    await user.type(screen.getByLabelText(es.auth.newPasswordLabel), 'NewSecret123');
+    await user.click(screen.getByRole('button', { name: es.auth.recoverButton }));
+
+    expect(await screen.findByRole('heading', { name: es.auth.loginTitle })).toBeInTheDocument();
+    expect(recoverBodies[0]).toMatchObject({ recoveryCode: 'A1B2C3D4' });
+    recoverRender8.unmount();
   });
 
   it('renders Notification Center pagination, pushDisabledByServer & pushUnavailableStatus notices, suppresses banner, and handles mid-session 401 + logout with { endpoint }', async () => {
