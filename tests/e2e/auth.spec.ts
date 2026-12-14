@@ -52,6 +52,7 @@ test.describe('Authentication, Recovery, Profile & Isolation E2E (004-auth)', ()
     // Recover password with single-use code -> redirects to /login with success notice
     await page.getByRole('button', { name: '¿Olvidaste tu contraseña?' }).click();
     await expect(page).toHaveURL(/\/recover$/);
+    await expect(page.getByRole('heading', { name: 'Recuperar contraseña' })).toBeVisible();
     await expect(page.getByText(/Cada código es de un solo uso\./)).toBeVisible();
 
     await page.getByLabel('Correo electrónico').fill(email);
@@ -60,12 +61,15 @@ test.describe('Authentication, Recovery, Profile & Isolation E2E (004-auth)', ()
     await page.getByRole('button', { name: 'Restablecer contraseña' }).click();
 
     await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
     await expect(
       page.getByText('Tu contraseña ha sido restablecida. Ya puedes iniciar sesión.'),
     ).toBeVisible();
 
     // Verify used recovery code cannot be reused
     await page.getByRole('button', { name: '¿Olvidaste tu contraseña?' }).click();
+    await expect(page).toHaveURL(/\/recover$/);
+    await expect(page.getByRole('heading', { name: 'Recuperar contraseña' })).toBeVisible();
     await page.getByLabel('Correo electrónico').fill(email);
     await page.getByLabel('Código de recuperación').fill(recoveryCodes[0]!);
     await page.getByLabel('Nueva contraseña').fill('AnotherPass1');
@@ -76,6 +80,8 @@ test.describe('Authentication, Recovery, Profile & Isolation E2E (004-auth)', ()
 
     // Sign in with new password
     await page.getByRole('button', { name: '¿Ya tienes cuenta? Inicia sesión' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
     await page.getByLabel('Correo electrónico').fill(email);
     await page.getByLabel('Contraseña').fill('Recovered123');
     await page.getByRole('button', { name: 'Entrar' }).click();
@@ -126,6 +132,7 @@ test.describe('Authentication, Recovery, Profile & Isolation E2E (004-auth)', ()
     // Update profile to 12h format
     await page.getByRole('button', { name: 'Mi perfil' }).click();
     await expect(page).toHaveURL(/\/profile$/);
+    await expect(page.getByRole('heading', { name: 'Perfil y preferencias' })).toBeVisible();
     await page.getByLabel('Formato de hora').selectOption('12h');
     await page.getByRole('button', { name: 'Guardar cambios' }).click();
     await expect(page.getByText('Perfil y preferencias actualizados.')).toBeVisible();
@@ -153,6 +160,8 @@ test.describe('Authentication, Recovery, Profile & Isolation E2E (004-auth)', ()
 
     // Profile: change password, regenerate recovery codes, and delete User A's account
     await page.getByRole('button', { name: 'Mi perfil' }).click();
+    await expect(page).toHaveURL(/\/profile$/);
+    await expect(page.getByRole('heading', { name: 'Perfil y preferencias' })).toBeVisible();
     await page.locator('#profile-current-password-input').fill('Password1');
     await page.locator('#profile-new-password-input').fill('NewPass123');
     await page.getByRole('button', { name: 'Actualizar contraseña' }).click();
@@ -210,6 +219,7 @@ test.describe('Authentication, Recovery, Profile & Isolation E2E (004-auth)', ()
     ).toBe(true);
 
     await page.getByRole('button', { name: 'Mi perfil' }).click();
+    await expect(page).toHaveURL(/\/profile$/);
     await expect(page.getByRole('heading', { name: 'Perfil y preferencias' })).toBeVisible();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
