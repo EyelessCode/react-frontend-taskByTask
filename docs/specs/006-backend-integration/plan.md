@@ -62,7 +62,7 @@ Key architectural principles applied:
 - **`src/shared/i18n/es.ts`** *(modified)*:
   - Add every additive key specified in `spec.md` Section 4.3 (`common.loadingMore`, `errors.{networkError,serverError,tooManyRequests,rateLimitedMinutes,rateLimitedSeconds,invalidResponse,forbidden}`, `auth.{recoveryCodePlaceholder,recoveryCodeLengthError,recoveryCodeFormatError,remainingRecoveryCodes}`, `groups.{loadMoreGroups,taskCountAtLeast}`, `tasks.loadMoreTasks`, `notifications.{loadMoreNotifications,pushDisabledByServer,pushUnavailableStatus,pushSubscriptionError,pushFallbackTitle,pushFallbackBody}`).
 - **`src/shared/schemas/`** *(modified)*:
-  - `limits.ts`: Add `API_EMAIL_MAX: 255`, `KEYSET_PAGE_LIMIT_DEFAULT: 20`, `KEYSET_PAGE_LIMIT_MAX: 50`.
+  - `limits.ts`: Add `API_EMAIL_MAX: 255`, `KEYSET_PAGE_LIMIT_DEFAULT: 20`, `KEYSET_PAGE_LIMIT_MAX: 50`, and (PATCH `v1.0.1`) `RECOVERY_CODE_MIN_LENGTH: 8`, `RECOVERY_CODE_MAX_LENGTH: 10` (preserving `RECOVERY_CODE_LENGTH: 8` for local generation and `RECOVERY_CODES_COUNT: 8`).
   - `common.ts`: Broaden `isoDateTimeSchema` regex to `/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})?$/` to support backend `Instant` nanosecond/microsecond precision and timezone offsets.
   - `user.ts`: Allow `email` up to `LIMITS.API_EMAIL_MAX` (255) on inbound `userSchema` (forms retain `LIMITS.USER_EMAIL_MAX` = 254), make `passwordHash` optional on `User` / `userSchema` (`passwordHash?: string`), add `localUserSchema` (requiring `passwordHash`) for `LocalStorageUserRepository`, and add optional `remainingRecoveryCodes?: number` (`0..8`).
   - `task.ts`: Add optional `overdue?: boolean` to `taskSchema` and `Task` interface.
@@ -93,10 +93,10 @@ Key architectural principles applied:
 - **`src/data/repositories/local-storage-user-repository.ts`** *(modified)*: Validate persisted local users against `localUserSchema` (preserving required `passwordHash` invariant in `localStorage` mode).
 
 ### 2.4 Auth Feature (`src/features/auth/`)
-- **`src/features/auth/utils/recovery-codes.ts`** *(modified)*:
-  - Add pure `validateRecoveryCodeFormat(raw: string): { ok: true; stripped8: string } | { ok: false; error: string }`, `normalizeRecoveryCodeForLocalStorage(code: string): string` (`XXXXXXXX`), and `normalizeRecoveryCodeForApi(code: string): string` (`XXXX-XXXX`), keeping `normalizeRecoveryCode` backward-compatible for `localStorage` (`REQ-BI-13`).
-- **`src/features/auth/schemas/auth-form-schemas.ts`** *(modified)*:
-  - Update `recoveryCodeFieldSchema` using `validateRecoveryCodeFormat` via `.superRefine(...)` so both `XXXX-XXXX` and `XXXXXXXX` pass while rejecting empty, invalid characters/misplaced hyphens, and wrong alphanumeric length with the exact reconciled Spanish messages (`REQ-BI-13`).
+- **`src/features/auth/utils/recovery-codes.ts`** *(modified — PATCH `v1.0.1`)*:
+  - Pure `validateRecoveryCodeFormat(raw: string): { ok: true; normalized: string } | { ok: false; error: string }` accepting 8..10 ASCII alphanumeric characters (`LIMITS.RECOVERY_CODE_MIN_LENGTH`..`LIMITS.RECOVERY_CODE_MAX_LENGTH`) with at most one optional internal hyphen (no leading/trailing hyphen), `normalizeRecoveryCodeForLocalStorage(code: string): string` (`trim().replace(/-/g, '').toUpperCase()`), and `normalizeRecoveryCodeForApi(code: string): string` (`trim().replace(/-/g, '').toUpperCase()` — never truncating to 8 chars or forcing `XXXX-XXXX`), keeping `normalizeRecoveryCode` backward-compatible for `localStorage` and local generation at 8 chars (`REQ-BI-13`).
+- **`src/features/auth/schemas/auth-form-schemas.ts`** *(modified — PATCH `v1.0.1`)*:
+  - Update `recoveryCodeFieldSchema` using `validateRecoveryCodeFormat` via `.superRefine(...)` so 8..10 alphanumeric codes with at most one optional internal hyphen pass (`A1B2C3D4E5`, `A1B2C-3D4E5`, `A1B2-C3D4`, `A1B2C3D4`) while rejecting empty, invalid characters/extra/leading/trailing hyphens, and stripped length outside `8..10` with the updated Spanish messages (`REQ-BI-13`).
 - **`src/features/auth/store/auth-store.ts`** *(modified)* & **`src/features/auth/hooks/use-auth.ts`** *(modified)*:
   - Add `fieldErrors: Record<string, string>` and `oneTimeRecoveryCodesNotice: string | null` to `AuthState`.
   - Add optional `mode`, `authApi`, `getPushEndpoint`, and `unsubscribeLocalPush` to `AuthStoreDependencies`.
@@ -197,7 +197,7 @@ requestJson({ method, path, query, body, responseSchema, authContext = 'authenti
    - Return parsed data.
 ```
 
-### 3.2 Pure Recovery-Code Validation & Normalization (`REQ-BI-13`)
+### 3.2 Pure Recovery-Code Validation & Normalization (`REQ-BI-13`, PATCH `v1.0.1`)
 
 ```ts
 // Input rules:
@@ -205,15 +205,13 @@ requestJson({ method, path, query, body, responseSchema, authContext = 'authenti
 // 2. If trimmed.length === 0 -> error: es.auth.recoveryCodeRequired
 // 3. If /[^A-Za-z0-9-]/.test(trimmed) -> error: es.auth.recoveryCodeFormatError
 // 4. hyphenCount = (trimmed.match(/-/g) ?? []).length
-//    If hyphenCount > 1 -> error: es.auth.recoveryCodeFormatError
-//    If hyphenCount === 1 && !/^[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$/.test(trimmed):
-//      - If stripped length !== 8 -> error: es.auth.recoveryCodeLengthError
-//      - Else (e.g., "AB-CDEFGH") -> error: es.auth.recoveryCodeFormatError
+//    If hyphenCount > 1 || trimmed.startsWith('-') || trimmed.endsWith('-') -> error: es.auth.recoveryCodeFormatError
 // 5. stripped = trimmed.replace(/-/g, '').toUpperCase()
-//    If stripped.length !== 8 -> error: es.auth.recoveryCodeLengthError
-// 6. Valid!
+//    If stripped.length < LIMITS.RECOVERY_CODE_MIN_LENGTH || stripped.length > LIMITS.RECOVERY_CODE_MAX_LENGTH ->
+//      error: es.auth.recoveryCodeLengthError
+// 6. Valid! ({ ok: true, normalized: stripped })
 //    - localStorage normalization: stripped (e.g. "A1B2C3D4")
-//    - api normalization: `${stripped.slice(0, 4)}-${stripped.slice(4, 8)}` (e.g. "A1B2-C3D4")
+//    - api normalization: stripped (e.g. "A1B2C3D4E5" — never truncate to 8 or force XXXX-XXXX)
 ```
 
 ### 3.3 Per-Group Keyset Pagination, Search Debounce & Count Badges (`REQ-BI-15`, `REQ-BI-16`)

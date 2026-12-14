@@ -59,7 +59,7 @@ describe('auth form Zod schemas', () => {
   });
 
   describe('recoverFormSchema', () => {
-    it('validates email, 8-char alphanumeric recoveryCode, and untrimmed newPassword', () => {
+    it('validates email, 8..10 char alphanumeric recoveryCode with optional internal hyphen, and untrimmed newPassword', () => {
       const emptyCode = recoverFormSchema.safeParse({
         email: 'ana@example.com',
         recoveryCode: '   ',
@@ -70,45 +70,85 @@ describe('auth form Zod schemas', () => {
         expect(emptyCode.error.issues[0]?.message).toBe(es.auth.recoveryCodeRequired);
       }
 
-      const badLength = recoverFormSchema.safeParse({
+      const tooShort = recoverFormSchema.safeParse({
         email: 'ana@example.com',
         recoveryCode: 'ABC123',
         newPassword: 'newPassword1',
       });
-      expect(badLength.success).toBe(false);
-      if (!badLength.success) {
-        expect(badLength.error.issues[0]?.message).toBe(es.auth.recoveryCodeLengthError);
+      expect(tooShort.success).toBe(false);
+      if (!tooShort.success) {
+        expect(tooShort.error.issues[0]?.message).toBe(es.auth.recoveryCodeLengthError);
       }
 
-      const badChars = recoverFormSchema.safeParse({
+      const tooLong = recoverFormSchema.safeParse({
         email: 'ana@example.com',
-        recoveryCode: 'AB-CDEFGH',
+        recoveryCode: 'A1B2C3D4E5F',
         newPassword: 'newPassword1',
       });
-      expect(badChars.success).toBe(false);
-      if (!badChars.success) {
-        expect(badChars.error.issues[0]?.message).toBe(es.auth.recoveryCodeFormatError);
+      expect(tooLong.success).toBe(false);
+      if (!tooLong.success) {
+        expect(tooLong.error.issues[0]?.message).toBe(es.auth.recoveryCodeLengthError);
       }
 
-      const validUnhyphenated = recoverFormSchema.safeParse({
+      const badHyphen = recoverFormSchema.safeParse({
+        email: 'ana@example.com',
+        recoveryCode: '-A1B2C3D4',
+        newPassword: 'newPassword1',
+      });
+      expect(badHyphen.success).toBe(false);
+      if (!badHyphen.success) {
+        expect(badHyphen.error.issues[0]?.message).toBe(es.auth.recoveryCodeFormatError);
+      }
+
+      const multipleHyphens = recoverFormSchema.safeParse({
+        email: 'ana@example.com',
+        recoveryCode: 'A1-B2-C3D4',
+        newPassword: 'newPassword1',
+      });
+      expect(multipleHyphens.success).toBe(false);
+      if (!multipleHyphens.success) {
+        expect(multipleHyphens.error.issues[0]?.message).toBe(es.auth.recoveryCodeFormatError);
+      }
+
+      const valid8Unhyphenated = recoverFormSchema.safeParse({
         email: 'ANA@example.com',
         recoveryCode: ' ab12cd34 ',
         newPassword: '  newPass1 ',
       });
-      expect(validUnhyphenated.success).toBe(true);
-      if (validUnhyphenated.success) {
-        expect(validUnhyphenated.data.recoveryCode).toBe('AB12CD34');
-        expect(validUnhyphenated.data.newPassword).toBe('  newPass1 ');
+      expect(valid8Unhyphenated.success).toBe(true);
+      if (valid8Unhyphenated.success) {
+        expect(valid8Unhyphenated.data.recoveryCode).toBe('AB12CD34');
+        expect(valid8Unhyphenated.data.newPassword).toBe('  newPass1 ');
       }
 
-      const validHyphenated = recoverFormSchema.safeParse({
+      const valid8Hyphenated = recoverFormSchema.safeParse({
         email: 'ANA@example.com',
         recoveryCode: ' ab12-cd34 ',
         newPassword: '  newPass1 ',
       });
-      expect(validHyphenated.success).toBe(true);
-      if (validHyphenated.success) {
-        expect(validHyphenated.data.recoveryCode).toBe('AB12CD34');
+      expect(valid8Hyphenated.success).toBe(true);
+      if (valid8Hyphenated.success) {
+        expect(valid8Hyphenated.data.recoveryCode).toBe('AB12CD34');
+      }
+
+      const valid10Unhyphenated = recoverFormSchema.safeParse({
+        email: 'ANA@example.com',
+        recoveryCode: ' a1b2c3d4e5 ',
+        newPassword: '  newPass1 ',
+      });
+      expect(valid10Unhyphenated.success).toBe(true);
+      if (valid10Unhyphenated.success) {
+        expect(valid10Unhyphenated.data.recoveryCode).toBe('A1B2C3D4E5');
+      }
+
+      const valid10Hyphenated = recoverFormSchema.safeParse({
+        email: 'ANA@example.com',
+        recoveryCode: ' a1b2c-3d4e5 ',
+        newPassword: '  newPass1 ',
+      });
+      expect(valid10Hyphenated.success).toBe(true);
+      if (valid10Hyphenated.success) {
+        expect(valid10Hyphenated.data.recoveryCode).toBe('A1B2C3D4E5');
       }
     });
   });
